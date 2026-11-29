@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GestureCast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root{ --bg:#03060c; --cyan:#18e0ff; --cyan2:#8ff5ff; --amber:#ffb627; --red:#ff4d6d; --green:#3dffa8; --txt:#d6f3ff; --dim:#5f8197; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:"Rajdhani","Segoe UI",sans-serif;user-select:none}
+  body{background:
+    radial-gradient(ellipse at 50% 120%,rgba(24,224,255,.16),transparent 55%),
+    radial-gradient(ellipse at 50% -20%,rgba(24,224,255,.10),transparent 50%),
+    linear-gradient(rgba(24,224,255,.035) 1px,transparent 1px) 0 0/48px 48px,
+    linear-gradient(90deg,rgba(24,224,255,.035) 1px,transparent 1px) 0 0/48px 48px, var(--bg);}
+  button{font-family:inherit;font-weight:600;cursor:pointer;color:var(--cyan2);background:rgba(24,224,255,.08);border:1px solid rgba(24,224,255,.35);border-radius:8px;padding:10px 16px;font-size:16px}
+  button:hover{background:rgba(24,224,255,.18)}
+  button.primary{background:var(--cyan);color:#001018;border-color:var(--cyan)}
+
+  /* ---------- top bar (transparent, no boxes) ---------- */
+  #crumbs{position:fixed;top:18px;left:160px;font-family:"Orbitron";font-size:15px;letter-spacing:2px;color:var(--dim);display:flex;gap:6px;align-items:center;z-index:5}
+  #crumbs span{padding:4px 6px;border-radius:6px}
+  #crumbs span[data-act]{color:var(--cyan)}
+  #crumbs span.last{color:#fff;text-shadow:0 0 10px var(--cyan)}
+  #topright{position:fixed;top:14px;right:160px;display:flex;gap:16px;align-items:center;z-index:5;font-family:"Orbitron";font-size:13px;letter-spacing:2px;color:var(--dim)}
+  #topright b{color:#fff;font-size:18px;letter-spacing:4px;text-shadow:0 0 10px var(--cyan)}
+  #gear{font-size:22px;padding:4px 8px;border-radius:8px;color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block;box-shadow:0 0 8px currentColor}
+  .dot.on{background:var(--green)}
+
+  /* ---------- desktop icons ---------- */
+  #desk{position:fixed;top:70px;bottom:96px;left:150px;right:150px;display:grid;grid-template-columns:repeat(auto-fill,120px);grid-auto-rows:126px;gap:6px;align-content:start;justify-content:start;padding:6px}
+  #desk.anim{animation:zoomIn .35s ease}
+  @keyframes zoomIn{from{opacity:0;transform:scale(.92)}}
+  .icon{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:10px;border:1px solid transparent;transition:background .12s,transform .12s}
+  .icon .ico{width:64px;height:64px;display:flex;align-items:center;justify-content:center;font-size:48px;filter:drop-shadow(0 0 8px rgba(24,224,255,.35))}
+  .icon .ico img{max-width:64px;max-height:64px;border-radius:4px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+  .icon .lbl{font-size:14px;line-height:1.15;text-align:center;color:var(--txt);text-shadow:0 1px 3px #000;max-width:112px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+  .icon.special .lbl{color:var(--cyan2)}
+  .icon.hv,.hv.icon{background:rgba(24,224,255,.14);border-color:rgba(24,224,255,.5);transform:scale(1.06)}
+  .icon.held{opacity:.25}
+  .icon .badge{font-size:11px;color:var(--green);letter-spacing:1px}
+  #pager{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;font-family:"Orbitron";font-size:14px;color:var(--dim);z-index:5}
+  #pager span[data-act]{font-size:26px;color:var(--cyan);padding:2px 14px;border-radius:8px}
+  #empty{position:fixed;top:45%;left:0;right:0;text-align:center;color:var(--dim);font-size:18px;pointer-events:none}
+
+  /* ---------- portals (left/right edges) ---------- */
+  .portal{position:fixed;top:12%;bottom:12%;width:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:4;transition:.2s;pointer-events:none}
+  .portal.left{left:0;background:radial-gradient(ellipse at 0% 50%,rgba(24,224,255,.10),transparent 70%)}
+  .portal.right{right:0;background:radial-gradient(ellipse at 100% 50%,rgba(24,224,255,.10),transparent 70%)}
+  .portal::before{content:"";position:absolute;top:0;bottom:0;width:3px;background:linear-gradient(transparent,var(--dim),transparent);opacity:.5}
+  .portal.left::before{left:0}.portal.right::before{right:0}
+  .portal .pc{font-size:44px;opacity:.35;transition:.2s}
+  .portal .code{font-family:"Orbitron";font-size:15px;letter-spacing:3px;color:var(--dim)}
+  .portal .st{font-size:13px;color:var(--dim);text-align:center}
+  .portal .prog{font-family:"Orbitron";font-size:12px;color:var(--amber);min-height:16px;text-align:center}
+  .portal.on .pc{opacity:1}.portal.on .code{color:#fff;text-shadow:0 0 10px var(--cyan)}
+  .portal.on::before{background:linear-gradient(transparent,var(--cyan),transparent);opacity:1}
+  .portal.on .st{color:var(--green)}
+  .portal.armed.left{background:radial-gradient(ellipse at 0% 50%,rgba(255,182,39,.45),transparent 70%)}
+  .portal.armed.right{background:radial-gradient(ellipse at 100% 50%,rgba(255,182,39,.45),transparent 70%)}
+  .portal.armed::before{background:linear-gradient(transparent,var(--amber),transparent);width:6px}
+  .portal.armed .pc{transform:scale(1.3)}
+  .portal.casting .st{color:var(--amber)}
+  .portal.hit{animation:phit .8s ease}
+  @keyframes phit{30%{filter:brightness(2.2) drop-shadow(0 0 30px var(--green))}}
+
+  /* ---------- hand cursor & hologram ---------- */
+  #cursor{position:fixed;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid var(--cyan);box-shadow:0 0 18px var(--cyan),inset 0 0 12px rgba(24,224,255,.5);pointer-events:none;z-index:40;display:none;transition:width .12s,height .12s,margin .12s,border-color .12s}
+  #cursor::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}
+  #cursor.show{display:block}
+  #cursor.pinch{width:26px;height:26px;margin:-13px 0 0 -13px;background:rgba(24,224,255,.35)}
+  #cursor.grab{border-color:var(--amber);box-shadow:0 0 22px var(--amber)}
+  #holo{position:fixed;left:0;top:0;width:120px;margin:-60px 0 0 -60px;padding:14px 8px;border-radius:14px;border:2px solid var(--amber);background:rgba(255,182,39,.12);box-shadow:0 0 34px rgba(255,182,39,.6);display:none;flex-direction:column;align-items:center;gap:6px;z-index:39;pointer-events:none;backdrop-filter:blur(3px)}
+  #holo.show{display:flex}
+  #holo .ico{font-size:48px}
+  #holo .ico img{max-width:80px;max-height:64px;border-radius:4px}
+  #holo .lbl{font-size:13px;color:var(--amber);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ---------- viewer (glass, borderless) ---------- */
+  #viewer{position:fixed;top:56px;bottom:84px;left:150px;right:150px;z-index:20;display:none;flex-direction:column;
+    background:rgba(3,10,18,.82);backdrop-filter:blur(14px);border-radius:16px;box-shadow:0 0 60px rgba(24,224,255,.18),0 0 0 1px rgba(24,224,255,.18)}
+  #viewer.show{display:flex;animation:vin .35s ease}
+  @keyframes vin{from{opacity:0;transform:scale(.9);filter:brightness(2)}}
+  #vHead{display:flex;align-items:center;gap:14px;padding:12px 18px}
+  #vName{font-family:"Orbitron";font-size:15px;letter-spacing:1px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #vInfo{font-size:13px;color:var(--dim);flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #vClose{font-size:22px;color:var(--dim);padding:4px 12px;border-radius:8px}
+  #vClose.hv{color:var(--red);background:rgba(255,77,109,.15)}
+  #vBody{flex:1;overflow:auto;position:relative;border-radius:0 0 16px 16px}
+  #vBody img.full,#vBody video{display:block;max-width:100%;max-height:100%;margin:auto;position:absolute;inset:0;object-fit:contain}
+  #vBody iframe{width:100%;height:100%;border:0;background:#fff}
+  #vBody pre{margin:0;padding:18px 24px;font:14px/1.5 Consolas,monospace;color:var(--txt);white-space:pre-wrap}
+  #vBody .docbox{background:#e8ecef;min-height:100%}
+  #vBody .docbox .docx-wrapper{background:#e8ecef!important;padding:20px!important}
+  #vBody .sheetTabs{position:sticky;top:0;display:flex;gap:6px;padding:8px 12px;background:rgba(3,10,18,.95);z-index:2}
+  #vBody .sheetTabs span{padding:6px 12px;border-radius:6px;color:var(--dim);border:1px solid transparent}
+  #vBody .sheetTabs span.on{color:#fff;border-color:var(--cyan)}
+  #vBody .sheetTabs span.hv{background:rgba(24,224,255,.15)}
+  #vBody table{border-collapse:collapse;background:#fff;color:#111;font:13px Calibri,Segoe UI,sans-serif;margin:0 12px 12px}
+  #vBody td,#vBody th{border:1px solid #d0d7de;padding:3px 8px;white-space:nowrap}
+  #vBody .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:30px}
+  #vBody .card .big{font-size:90px}
+  #vBody .card p{margin:0;color:var(--dim);max-width:520px;font-size:16px}
+  #vBody .card .act{padding:10px 20px;border-radius:10px;border:1px solid rgba(24,224,255,.4);color:var(--cyan)}
+  #vBody .card .act.hv{background:rgba(24,224,255,.2)}
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:Orbitron;letter-spacing:3px;color:var(--cyan)}
+
+  /* ---------- mini camera & legend ---------- */
+  #minicam{position:fixed;bottom:14px;left:14px;width:176px;height:132px;border-radius:12px;overflow:hidden;opacity:.85;z-index:30;box-shadow:0 0 0 1px rgba(24,224,255,.3)}
+  #minicam video,#minicam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #minicam video{opacity:.45;filter:saturate(.3)}
+  #gestTxt{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:12px;color:var(--cyan2);text-shadow:0 0 4px #000}
+  #legend{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);font-size:15px;color:var(--dim);letter-spacing:.5px;white-space:nowrap;z-index:5}
+  #legend b{color:var(--txt);font-weight:600}
+  #status{position:fixed;top:42%;left:0;right:0;text-align:center;font-family:Orbitron;letter-spacing:4px;color:var(--cyan);z-index:6;pointer-events:none;text-shadow:0 0 12px var(--cyan)}
+  #allowScreen{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;display:none;font-size:18px;padding:16px 26px}
+
+  /* ---------- fly animation ---------- */
+  .fly{position:fixed;z-index:38;font-size:60px;pointer-events:none;filter:drop-shadow(0 0 16px var(--amber))}
+
+  /* ---------- cast viewer (receiver) ---------- */
+  #castView{position:fixed;inset:0;background:#000;z-index:50;display:none;align-items:center;justify-content:center}
+  #castView.show{display:flex;animation:castIn .5s ease}
+  @keyframes castIn{from{opacity:0;transform:scale(.85);filter:brightness(3) hue-rotate(40deg)}}
+  #castView video{width:100%;height:100%;object-fit:contain}
+  #castView .ctl{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+  #castView .ctl span{padding:8px 14px;border-radius:8px;color:var(--cyan);background:rgba(0,0,0,.5);opacity:.4}
+  #castView .ctl span.hv{opacity:1;background:rgba(24,224,255,.25)}
+  #castFrom{position:absolute;top:16px;left:18px;font-family:Orbitron;font-size:13px;letter-spacing:2px;color:var(--cyan);opacity:.6}
+
+  /* ---------- splash / setup ---------- */
+  #splash{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(2,5,10,.92);backdrop-filter:blur(8px)}
+  #splash.hide{display:none}
+  .sp{width:min(560px,92vw);display:flex;flex-direction:column;gap:16px;text-align:center}
+  .logo{font-family:Orbitron;font-weight:700;font-size:34px;letter-spacing:6px;color:var(--cyan);text-shadow:0 0 16px rgba(24,224,255,.7)}
+  .logo span{color:var(--amber)}
+  .sp p{margin:0;color:var(--dim);font-size:16px}
+  .sp .mc{font-family:Orbitron;font-size:14px;letter-spacing:3px;color:var(--dim)}
+  .sp .mc b{display:block;font-size:34px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px var(--cyan);margin-top:4px}
+  .sp .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .sp label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--dim);text-align:left}
+  .sp input{font-family:Orbitron;font-size:18px;letter-spacing:4px;text-transform:uppercase;background:rgba(0,0,0,.5);color:var(--cyan2);border:1px solid rgba(24,224,255,.35);border-radius:8px;padding:10px;outline:none;text-align:center}
+  .sp .opt{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .sp .opt small{color:var(--green);font-size:14px}
+  .sp .enter{font-family:Orbitron;font-size:20px;letter-spacing:4px;padding:14px}
+  .sp .tip{font-size:13px}
+
+  #toasts{position:fixed;top:60px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:70;align-items:center;pointer-events:none}
+  .toast{background:rgba(5,15,25,.92);border:1px solid var(--cyan);padding:9px 18px;border-radius:10px;font-size:15px;box-shadow:0 0 20px rgba(24,224,255,.3);animation:tin .2s}
+  .toast.err{border-color:var(--red)} .toast.ok{border-color:var(--green)}
+  @keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+</style>
+</head>
+<body>
+
+<!-- top -->
+<div id="crumbs"></div>
+<div id="topright">
+  <span><span class="dot" id="netDot"></span> KOD PC <b id="myCodeTop">------</b></span>
+  <span id="gear" data-act="settings" title="Tetapan">⚙</span>
+</div>
+
+<!-- desktop -->
+<div id="desk"></div>
+<div id="empty"></div>
+<div id="pager"></div>
+<div id="status"></div>
+
+<!-- portals -->
+<div class="portal left" id="portal-left"><div class="pc">🖥️</div><div class="code">—</div><div class="st"></div><div class="prog"></div></div>
+<div class="portal right" id="portal-right"><div class="pc">🖥️</div><div class="code">—</div><div class="st"></div><div class="prog"></div></div>
+
+<!-- viewer -->
+<div id="viewer">
+  <div id="vHead"><div id="vName"></div><div id="vInfo"></div><span id="vClose" data-act="close-viewer">✕</span></div>
+  <div id="vBody"></div>
+</div>
+
+<!-- hand -->
+<div id="cursor"></div>
+<div id="holo"><div class="ico"></div><div class="lbl"></div></div>
+
+<div id="minicam"><video id="cam" playsinline muted></video><canvas id="overlay"></canvas><div id="gestTxt"></div></div>
+<div id="legend">✋ <b>gerak</b> kursor · 🤏 <b>cubit</b> = buka · ✊ <b>genggam</b> = ambil, bawa ke tepi, ✋ lepas = hantar · ✌️ = kembali · 👎 = henti cast</div>
+
+<button id="allowScreen" class="primary">🖥️ Klik sekali untuk benarkan cast skrin</button>
+
+<!-- receiver cast -->
+<div id="castView">
+  <div id="castFrom"></div>
+  <video id="castVideo" playsinline autoplay muted></video>
+  <div class="ctl"><span data-act="cast-sound" id="castSound">🔇 Bunyi</span><span data-act="close-cast">✕ Tutup</span></div>
+</div>
+
+<!-- setup -->
+<div id="splash">
+  <div class="sp">
+    <div class="logo">GESTURE<span>CAST</span></div>
+    <p>Tetapan sekali sahaja (guna tetikus). Selepas <b>MASUK</b>, semuanya dikawal dengan tangan.</p>
+    <div class="mc">KOD PC INI <b id="myCode">------</b></div>
+    <div class="pair">
+      <label>◀ Kod PC di KIRI<input id="inLeft" maxlength="6" placeholder="------"></label>
+      <label>Kod PC di KANAN ▶<input id="inRight" maxlength="6" placeholder="------"></label>
+    </div>
+    <div class="opt"><button id="btnFolder">📂 Sambung Folder</button><small id="folderLbl">Pilih Desktop / Documents</small></div>
+    <div class="opt"><button id="btnScreen">🖥️ Benarkan Cast Skrin</button><small id="screenLbl">(pilihan)</small></div>
+    <button class="primary enter" id="btnEnter">▶ MASUK</button>
+    <p class="tip">Tip: bila browser tanya kebenaran folder, pilih <b>"Allow on every visit"</b> supaya tak perlu klik lagi lain kali.</p>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script type="module">
+import { GestureRecognizer, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+/* ======================= CONFIG ======================= */
+const PREFIX = "gcast-v1-";
+const CHUNK = 64 * 1024;
+const RECV_DIR = "GestureCast Diterima";
+const EDGE = 0.13;              // zon portal di tepi skrin (0–1)
+const LIB = {
+  jszip: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+  docx:  "https://cdn.jsdelivr.net/npm/docx-preview@0.4.1/dist/docx-preview.min.js",
+  xlsx:  "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+};
+
+/* ======================= HELPERS ======================= */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmtSize = b => b < 1024 ? b + " B" : b < 1048576 ? (b/1024).toFixed(1) + " KB" : b < 1073741824 ? (b/1048576).toFixed(1) + " MB" : (b/1073741824).toFixed(2) + " GB";
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
+const sideName = s => s === "left" ? "kiri" : "kanan";
+function genCode(){ const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s=""; for(let i=0;i<6;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
+function toast(msg, kind=""){ const t=document.createElement("div"); t.className="toast "+kind; t.textContent=msg; $("#toasts").appendChild(t); setTimeout(()=>t.remove(), 3000); }
+let lastHint=0; function hint(m){ const n=Date.now(); if(n-lastHint>2500){ lastHint=n; toast(m); } }
+const scripts = {};
+function loadScript(url){ return scripts[url] ||= new Promise((res, rej) => { const s=document.createElement("script"); s.src=url; s.onload=res; s.onerror=()=>rej(new Error("Gagal muat "+url)); document.head.appendChild(s); }); }
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const EXT = {
+  img:["jpg","jpeg","png","gif","webp","bmp","svg","avif","ico"],
+  vid:["mp4","webm","mov","m4v","ogv","mkv"],
+  aud:["mp3","wav","ogg","m4a","aac","flac"],
+  pdf:["pdf"], word:["docx"], wordold:["doc","rtf"], excel:["xlsx","xls","xlsm","ods","csv"], ppt:["pptx","ppt"],
+  txt:["txt","md","json","js","ts","html","htm","css","xml","log","ini","py","bat","ps1","yml","yaml","sql"],
+  zip:["zip","rar","7z"], exe:["exe","msi","lnk"],
+};
+const ICON = { img:"🖼️", vid:"🎬", aud:"🎵", pdf:"📕", word:"📘", wordold:"📘", excel:"📗", ppt:"📙", txt:"📝", zip:"🗜️", exe:"⚙️", other:"📄", folder:"📁", screen:"🖥️", connect:"🔗", vrecv:"📥" };
+const MIME = { pdf:"application/pdf", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml", bmp:"image/bmp", mp4:"video/mp4", webm:"video/webm", mov:"video/quicktime", mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg", m4a:"audio/mp4", txt:"text/plain" };
+const extOf = n => { const i=n.lastIndexOf("."); return i>0 ? n.slice(i+1).toLowerCase() : ""; };
+const kindOf = n => { const e=extOf(n); for(const k in EXT) if(EXT[k].includes(e)) return k; return "other"; };
+const mimeOf = n => MIME[extOf(n)] || "application/octet-stream";
+
+/* tiny IndexedDB key-value (simpan folder handle) */
+const idb = {
+  _db: null,
+  open(){ return this._db ||= new Promise((res, rej) => { const r=indexedDB.open("gesturecast",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); },
+  async get(k){ const db=await this.open(); return new Promise((res,rej)=>{ const q=db.transaction("kv").objectStore("kv").get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); },
+  async set(k,v){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").put(v,k); t.oncomplete=res; t.onerror=()=>rej(t.error); }); },
+};
+
+/* ======================= STATE ======================= */
+const S = {
+  root: null,                // FileSystemDirectoryHandle
+  pendingRoot: null,         // handle tersimpan yang perlu kebenaran semula
+  nav: [],                   // [{name, handle?, virtual?}]
+  items: [], page: 0, perPage: 24, thumbs: [],
+  received: [],              // File[] diterima sesi ini
+  screenStream: null, activeCast: null, incomingCall: null,
+  slotCodes: { left: localStorage.getItem("gc_left") || "", right: localStorage.getItem("gc_right") || "" },
+  viewer: null, viewerUrl: null,
+  started: false,
+};
+const incoming = {};
+
+/* ======================= PEER ======================= */
+let myCode = localStorage.getItem("gc_code") || genCode();
+localStorage.setItem("gc_code", myCode);
+$("#myCode").textContent = $("#myCodeTop").textContent = myCode;
+let peer, idRetries = 0;
+const conns = new Map();         // code -> Set<DataConnection>
+const pending = {};
+
+function liveConn(code){ const set=conns.get(code); if(!set) return null; for(const c of set) if(c.open) return c; return null; }
+function sideOfCode(code){ return ["left","right"].find(s => S.slotCodes[s] === code) || null; }
+function setSlotCode(side, code){ S.slotCodes[side] = code; localStorage.setItem("gc_" + side, code); }
+
+function startPeer(){
+  peer = new Peer(PREFIX + myCode, { debug: 1 });
+  peer.on("open", () => { idRetries = 0; $("#netDot").classList.add("on"); connectAll(); });
+  peer.on("connection", conn => setupConn(conn, (conn.metadata && conn.metadata.code) || conn.peer.replace(PREFIX, "")));
+  peer.on("call", handleIncomingCall);
+  peer.on("disconnected", () => { $("#netDot").classList.remove("on"); if(!peer.destroyed) setTimeout(()=>{ try{ peer.reconnect(); }catch{} }, 1500); });
+  peer.on("error", err => {
+    console.warn("peer", err.type, err);
+    if(err.type === "unavailable-id"){
+      peer.destroy();
+      if(++idRetries <= 3) setTimeout(startPeer, 3000);
+      else { myCode = genCode(); localStorage.setItem("gc_code", myCode); $("#myCode").textContent = $("#myCodeTop").textContent = myCode; idRetries = 0; startPeer(); toast("Kod PC ditukar ke " + myCode); }
+    } else if(err.type === "peer-unavailable"){ /* PC sasaran offline: auto-cuba semula */ }
+    else if(["network","server-error","socket-error"].includes(err.type)) $("#netDot").classList.remove("on");
+  });
+}
+function tryConnect(code){
+  if(!code || !peer || !peer.open || liveConn(code)) return;
+  if(pending[code] && Date.now() - pending[code] < 10000) return;
+  pending[code] = Date.now();
+  setupConn(peer.connect(PREFIX + code, { reliable: true, metadata: { code: myCode } }), code);
+}
+function connectAll(){ tryConnect(S.slotCodes.left); tryConnect(S.slotCodes.right); }
+setInterval(() => { if(S.started) connectAll(); }, 5000);
+
+function setupConn(conn, code){
+  conn.on("open", () => {
+    const wasLive = !!liveConn(code);
+    if(!conns.has(code)) conns.set(code, new Set());
+    conns.get(code).add(conn); delete pending[code];
+    if(!sideOfCode(code)){ const free = ["left","right"].find(s => !S.slotCodes[s]); if(free) setSlotCode(free, code); }
+    if(!wasLive) toast("Bersambung: " + code, "ok");
+    renderPortals();
+  });
+  conn.on("data", d => onData(d, code));
+  conn.on("close", () => {
+    conns.get(code)?.delete(conn);
+    if(!liveConn(code)){ if(S.activeCast && S.activeCast.code === code) stopCast(true); }
+    renderPortals();
+  });
+  conn.on("error", e => console.warn("conn", e));
+}
+
+function portal(side){ return $("#portal-" + side); }
+function renderPortals(){
+  for(const s of ["left","right"]){
+    const p = portal(s), code = S.slotCodes[s], on = !!(code && liveConn(code));
+    p.classList.toggle("on", on);
+    p.classList.toggle("casting", !!(S.activeCast && S.activeCast.side === s));
+    p.querySelector(".code").textContent = code || "—";
+    p.querySelector(".st").textContent = S.activeCast && S.activeCast.side === s ? "● CAST" : on ? "● online" : code ? "○ offline" : "set di ⚙";
+  }
+}
+
+/* ======================= FILE TRANSFER ======================= */
+async function waitBuffer(conn){
+  while((conn.dataChannel && conn.dataChannel.bufferedAmount > 4*1024*1024) || (conn.bufferSize || 0) > 64) await sleep(15);
+}
+async function sendFile(side, file){
+  const code = S.slotCodes[side], conn = liveConn(code);
+  if(!conn){ toast("PC " + sideName(side) + " offline", "err"); return; }
+  const prog = portal(side).querySelector(".prog");
+  const id = uid();
+  try{
+    conn.send({ type:"file-start", id, name:file.name, size:file.size, mime:file.type || mimeOf(file.name) });
+    let off = 0;
+    while(off < file.size){
+      const buf = await file.slice(off, off + CHUNK).arrayBuffer();
+      await waitBuffer(conn);
+      conn.send({ type:"chunk", id, data:buf });
+      off += buf.byteLength;
+      prog.textContent = "⬆ " + Math.round(off / file.size * 100) + "%";
+    }
+    conn.send({ type:"file-end", id });
+    prog.textContent = "✓ dihantar";
+    toast(`${file.name} → ${code}`, "ok");
+  }catch(e){ console.error(e); prog.textContent = "✕ gagal"; toast("Gagal hantar " + file.name, "err"); }
+  setTimeout(() => { if(prog.textContent.startsWith("✓") || prog.textContent.startsWith("✕")) prog.textContent = ""; }, 3000);
+}
+
+function onData(d, from){
+  if(!d || typeof d !== "object") return;
+  const side = sideOfCode(from), prog = side ? portal(side).querySelector(".prog") : null;
+  if(d.type === "file-start"){
+    incoming[d.id] = { meta:d, chunks:[], got:0 };
+    if(prog) prog.textContent = "⬇ 0%";
+  } else if(d.type === "chunk"){
+    const f = incoming[d.id]; if(!f) return;
+    f.chunks.push(d.data); f.got += d.data.byteLength;
+    if(prog) prog.textContent = "⬇ " + Math.round(f.got / f.meta.size * 100) + "%";
+  } else if(d.type === "file-end"){
+    const f = incoming[d.id]; if(!f) return; delete incoming[d.id];
+    if(prog){ prog.textContent = "✓ diterima"; setTimeout(()=>prog.textContent="", 3000); }
+    finalizeFile(f, from, side);
+  } else if(d.type === "cast-stop") hideCast();
+}
+
+async function uniqueHandle(dir, name){
+  const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  for(let i = 0; i < 100; i++){
+    const n = i ? `${base} (${i})${ext}` : name;
+    try{ await dir.getFileHandle(n); }catch{ return dir.getFileHandle(n, { create: true }); }
+  }
+  return dir.getFileHandle(`${base} ${Date.now()}${ext}`, { create: true });
+}
+
+async function finalizeFile(f, from, side){
+  const file = new File(f.chunks, f.meta.name, { type: f.meta.mime || mimeOf(f.meta.name) });
+  S.received.unshift(file);
+  let savedTo = null;
+  if(S.root){
+    try{
+      const dir = await S.root.getDirectoryHandle(RECV_DIR, { create: true });
+      const fh = await uniqueHandle(dir, file.name);
+      const w = await fh.createWritable(); await w.write(file); await w.close();
+      savedTo = `${S.root.name}\\${RECV_DIR}`;
+    }catch(e){ console.warn("simpan gagal", e); }
+  }
+  flyIn(side, kindOf(file.name));
+  setTimeout(() => openViewer(file, { from, savedTo }), 450);
+  refreshIfVisible();
+}
+
+function refreshIfVisible(){
+  const cur = S.nav[S.nav.length - 1];
+  if(cur && (cur.virtual || S.nav.length === 1 || cur.name === RECV_DIR)) loadDir(false);
+}
+
+/* ======================= SCREEN CAST ======================= */
+async function pickScreen(){
+  try{
+    if(S.screenStream) S.screenStream.getTracks().forEach(t => t.stop());
+    S.screenStream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:30 }, audio:true });
+    S.screenStream.getVideoTracks()[0].onended = () => { stopCast(); S.screenStream = null; $("#screenLbl").textContent = "(pilihan)"; renderDesk(); };
+    $("#screenLbl").textContent = "✓ Skrin sedia";
+    $("#allowScreen").style.display = "none";
+    if(S.activeCast){ const side = S.activeCast.side; stopCast(true); castTo(side); }
+    renderDesk();
+    return true;
+  }catch(e){ console.warn(e); return false; }
+}
+$("#btnScreen").onclick = pickScreen;
+$("#allowScreen").onclick = pickScreen;
+
+function castTo(side){
+  if(!S.screenStream){ $("#allowScreen").style.display = "block"; return false; }
+  const code = S.slotCodes[side];
+  if(!code || !liveConn(code)){ toast("PC " + sideName(side) + " offline", "err"); return false; }
+  if(S.activeCast){ if(S.activeCast.code === code) return true; stopCast(true); }
+  const call = peer.call(PREFIX + code, S.screenStream, { metadata: { code: myCode } });
+  S.activeCast = { side, code, call };
+  call.on("close", () => { if(S.activeCast && S.activeCast.call === call){ S.activeCast = null; renderPortals(); } });
+  call.on("error", e => { console.warn(e); toast("Cast gagal", "err"); });
+  toast("🖥️ Cast ke " + code, "ok");
+  renderPortals();
+  return true;
+}
+function stopCast(silent){
+  if(!S.activeCast) return;
+  const { call, code } = S.activeCast;
+  try{ liveConn(code)?.send({ type:"cast-stop" }); }catch{}
+  try{ call.close(); }catch{}
+  S.activeCast = null; renderPortals();
+  if(!silent) toast("Cast dihentikan");
+}
+function handleIncomingCall(call){
+  if(S.incomingCall) try{ S.incomingCall.close(); }catch{}
+  S.incomingCall = call;
+  call.answer();
+  call.on("stream", st => {
+    const v = $("#castVideo"); v.srcObject = st; v.muted = true; v.play().catch(()=>{});
+    $("#castFrom").textContent = "CAST DARI " + ((call.metadata && call.metadata.code) || "?");
+    $("#castSound").textContent = "🔇 Bunyi";
+    $("#castView").classList.add("show");
+  });
+  call.on("close", () => { if(S.incomingCall === call) hideCast(); });
+}
+function hideCast(){
+  $("#castView").classList.remove("show"); $("#castVideo").srcObject = null;
+  if(S.incomingCall){ try{ S.incomingCall.close(); }catch{} S.incomingCall = null; }
+}
+
+/* ======================= FOLDER / DESKTOP ======================= */
+async function restoreFolder(){
+  if(!window.showDirectoryPicker){ $("#folderLbl").textContent = "Perlu Chrome / Edge"; return; }
+  try{
+    const h = await idb.get("root"); if(!h) return;
+    const perm = await h.queryPermission({ mode: "readwrite" });
+    if(perm === "granted"){ S.root = h; $("#folderLbl").textContent = "✓ " + h.name; }
+    else { S.pendingRoot = h; $("#folderLbl").textContent = `Klik untuk sambung semula "${h.name}"`; }
+  }catch(e){ console.warn(e); }
+}
+$("#btnFolder").onclick = async () => {
+  try{
+    if(S.pendingRoot && await S.pendingRoot.requestPermission({ mode: "readwrite" }) === "granted"){
+      S.root = S.pendingRoot; S.pendingRoot = null;
+    } else {
+      S.root = await window.showDirectoryPicker({ mode: "readwrite", startIn: "desktop" });
+      await idb.set("root", S.root);
+    }
+    $("#folderLbl").textContent = "✓ " + S.root.name;
+  }catch(e){ console.warn(e); }
+};
+
+function resetNav(){ S.nav = [S.root ? { name: S.root.name, handle: S.root } : { name: "Desktop" }]; S.page = 0; }
+
+async function loadDir(anim = true){
+  const cur = S.nav[S.nav.length - 1];
+  let items = [];
+  if(S.nav.length === 1){
+    items.push({ kind: "screen", name: "Skrin Saya" });
+    if(!S.root) items.push({ kind: "connect", name: "Sambung Folder" });
+    if(!S.root && S.received.length) items.push({ kind: "vrecv", name: "Diterima" });
+  }
+  if(cur.virtual){
+    items = S.received.map(f => ({ kind: "file", name: f.name, file: f }));
+  } else if(cur.handle){
+    const list = [];
+    try{
+      for await (const [name, h] of cur.handle.entries()){
+        if(name.startsWith(".") || /^(desktop\.ini|thumbs\.db|~\$.*)$/i.test(name)) continue;
+        list.push(h.kind === "directory" ? { kind: "folder", name, handle: h } : { kind: "file", name, handle: h });
+      }
+    }catch(e){ console.warn(e); toast("Tak dapat baca folder ini", "err"); }
+    list.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "folder" ? -1 : 1) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    items.push(...list);
+  }
+  S.items = items;
+  renderDesk(anim);
+}
+
+function iconFor(item){ return item.kind === "file" ? ICON[kindOf(item.name)] : ICON[item.kind]; }
+
+function renderDesk(anim){
+  const desk = $("#desk");
+  S.thumbs.forEach(u => URL.revokeObjectURL(u)); S.thumbs = [];
+  const cols = Math.max(1, Math.floor((desk.clientWidth - 12) / 126));
+  const rows = Math.max(1, Math.floor((desk.clientHeight - 12) / 132));
+  S.perPage = cols * rows;
+  const pages = Math.max(1, Math.ceil(S.items.length / S.perPage));
+  S.page = clamp(S.page, 0, pages - 1);
+  const start = S.page * S.perPage, slice = S.items.slice(start, start + S.perPage);
+  desk.innerHTML = "";
+  slice.forEach((it, j) => {
+    const i = start + j;
+    const el = document.createElement("div");
+    el.className = "icon" + (["screen","connect","vrecv"].includes(it.kind) ? " special" : "");
+    el.dataset.act = "open"; el.dataset.i = i;
+    const badge = it.kind === "screen" && S.screenStream ? '<div class="badge">● SEDIA</div>' : "";
+    el.innerHTML = `<div class="ico">${iconFor(it)}</div><div class="lbl">${esc(it.name)}</div>${badge}`;
+    desk.appendChild(el);
+    if(it.kind === "file" && kindOf(it.name) === "img") loadThumb(it, el.querySelector(".ico"));
+  });
+  if(anim){ desk.classList.remove("anim"); void desk.offsetWidth; desk.classList.add("anim"); }
+  $("#empty").textContent = S.items.length ? "" : "Folder kosong · ✌️ untuk kembali";
+  $("#pager").innerHTML = pages > 1 ? `<span data-act="page" data-d="-1">◀</span><span>${S.page + 1} / ${pages}</span><span data-act="page" data-d="1">▶</span>` : "";
+  const cr = $("#crumbs"); cr.innerHTML = "";
+  S.nav.forEach((n, i) => {
+    if(i) cr.insertAdjacentHTML("beforeend", "<span>›</span>");
+    const sp = document.createElement("span"); sp.textContent = n.name.toUpperCase();
+    if(i < S.nav.length - 1){ sp.dataset.act = "crumb"; sp.dataset.i = i; } else sp.className = "last";
+    cr.appendChild(sp);
+  });
+}
+
+async function getFile(it){ return it.file || await it.handle.getFile(); }
+async function loadThumb(it, box){
+  try{
+    const f = await getFile(it); if(f.size > 25 * 1024 * 1024) return;
+    const u = URL.createObjectURL(f); S.thumbs.push(u);
+    const img = new Image(); img.src = u; img.onload = () => { box.innerHTML = ""; box.appendChild(img); };
+  }catch{}
+}
+
+/* ======================= VIEWER ======================= */
+async function openViewer(file, info = {}){
+  closeViewer(true);
+  S.viewer = { file };
+  $("#viewer").classList.add("show");
+  $("#vName").textContent = file.name;
+  $("#vInfo").textContent = [fmtSize(file.size), info.from && "dari " + info.from, info.savedTo && "disimpan: " + info.savedTo].filter(Boolean).join("  ·  ");
+  const body = $("#vBody"); body.innerHTML = '<div class="loading">MEMUATKAN…</div>'; body.scrollTop = 0;
+  const k = kindOf(file.name);
+  const blob = file.type ? file : new Blob([file], { type: mimeOf(file.name) });
+  const url = S.viewerUrl = URL.createObjectURL(k === "pdf" ? new Blob([file], { type: "application/pdf" }) : blob);
+  try{
+    if(k === "img") body.innerHTML = `<img class="full" src="${url}">`;
+    else if(k === "pdf") body.innerHTML = `<iframe src="${url}"></iframe>`;
+    else if(k === "vid") body.innerHTML = `<video src="${url}" controls autoplay></video>`;
+    else if(k === "aud") body.innerHTML = `<div class="card"><div class="big">🎵</div><audio src="${url}" controls autoplay></audio></div>`;
+    else if(k === "txt"){ const t = await file.slice(0, 2e6).text(); body.innerHTML = "<pre></pre>"; body.firstChild.textContent = t; }
+    else if(k === "word"){
+      await loadScript(LIB.jszip); await loadScript(LIB.docx);
+      body.innerHTML = '<div class="docbox"></div>';
+      await window.docx.renderAsync(file, body.firstChild, null, { inWrapper: true, ignoreLastRenderedPageBreak: true });
+    }
+    else if(k === "excel"){
+      await loadScript(LIB.xlsx);
+      const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
+      S.viewer.wb = wb; renderSheet(0);
+    }
+    else body.innerHTML = cardFor(file, k, info);
+  }catch(e){ console.error(e); body.innerHTML = cardFor(file, k, info, "Tak dapat dipapar: " + e.message); }
+}
+function renderSheet(i){
+  const wb = S.viewer.wb, body = $("#vBody");
+  const tabs = wb.SheetNames.map((n, j) => `<span data-act="sheet" data-i="${j}" class="${j === i ? "on" : ""}">${esc(n)}</span>`).join("");
+  body.innerHTML = `<div class="sheetTabs">${tabs}</div>` + window.XLSX.utils.sheet_to_html(wb.Sheets[wb.SheetNames[i]], { header: "", footer: "" });
+}
+function cardFor(file, k, info, err){
+  const msg = err ? err :
+    k === "ppt" ? "PowerPoint belum boleh dipapar terus dalam browser. Versi desktop (Fasa 3) akan buka fail ini terus dalam PowerPoint." :
+    k === "wordold" ? "Format Word lama (.doc) tak boleh dipapar dalam browser. Simpan sebagai .docx untuk pratonton." :
+    "Jenis fail ini tak boleh dipapar dalam browser.";
+  const saved = info.savedTo ? `<p>📁 Disimpan dalam <b>${esc(info.savedTo)}</b></p>` : "";
+  return `<div class="card"><div class="big">${ICON[k] || "📄"}</div><p style="color:#fff;font-size:18px">${esc(file.name)}</p><p>${esc(msg)}</p>${saved}<span class="act" data-act="download">⬇ Muat turun salinan</span></div>`;
+}
+function closeViewer(quiet){
+  $("#viewer").classList.remove("show");
+  $("#vBody").innerHTML = "";
+  if(S.viewerUrl){ URL.revokeObjectURL(S.viewerUrl); S.viewerUrl = null; }
+  S.viewer = null;
+}
+function downloadViewer(){
+  if(!S.viewer) return;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(S.viewer.file); a.download = S.viewer.file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ======================= ACTIONS (cubit / klik) ======================= */
+async function act(el){
+  const a = el.dataset.act;
+  if(a === "open") return openItem(S.items[+el.dataset.i]);
+  if(a === "page"){ S.page += +el.dataset.d; return renderDesk(true); }
+  if(a === "crumb"){ S.nav = S.nav.slice(0, +el.dataset.i + 1); S.page = 0; return loadDir(); }
+  if(a === "close-viewer") return closeViewer();
+  if(a === "sheet") return renderSheet(+el.dataset.i);
+  if(a === "download") return downloadViewer();
+  if(a === "settings") return $("#splash").classList.remove("hide");
+  if(a === "close-cast") return hideCast();
+  if(a === "cast-sound"){ const v = $("#castVideo"); v.muted = !v.muted; el.textContent = v.muted ? "🔇 Bunyi" : "🔊 Bunyi"; }
+}
+async function openItem(it){
+  if(!it) return;
+  if(it.kind === "folder"){ S.nav.push({ name: it.name, handle: it.handle }); S.page = 0; return loadDir(); }
+  if(it.kind === "vrecv"){ S.nav.push({ name: "Diterima", virtual: true }); S.page = 0; return loadDir(); }
+  if(it.kind === "connect"){ $("#splash").classList.remove("hide"); return toast("Klik 📂 Sambung Folder (sekali sahaja)"); }
+  if(it.kind === "screen"){
+    if(!S.screenStream){ $("#allowScreen").style.display = "block"; return; }
+    return toast("✊ Genggam ikon ini & bawa ke portal kiri/kanan untuk cast");
+  }
+  openViewer(await getFile(it));
+}
+function back(){
+  if($("#castView").classList.contains("show")) return hideCast();
+  if($("#allowScreen").style.display === "block"){ $("#allowScreen").style.display = "none"; return; }
+  if(S.viewer) return closeViewer();
+  if(S.nav.length > 1){ S.nav.pop(); S.page = 0; loadDir(); }
+}
+document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if(el) act(el); });
+window.addEventListener("keydown", e => { if(e.target.tagName === "INPUT") return; if(e.key === "Escape" || e.key === "Backspace") back(); });
+window.addEventListener("resize", () => { if(S.started) renderDesk(false); });
+
+/* ======================= ANIMATIONS ======================= */
+function flyIn(side, kind){
+  const el = document.createElement("div"); el.className = "fly"; el.textContent = ICON[kind] || "📄";
+  document.body.appendChild(el);
+  const W = innerWidth, H = innerHeight, sx = side === "right" ? W - 60 : 60;
+  el.animate([{ left: sx + "px", top: H/2 + "px", transform: "scale(.4)", opacity: 0 }, { left: W/2 + "px", top: H/2 + "px", transform: "scale(1.6)", opacity: 1 }], { duration: 450, easing: "ease-out" }).onfinish = () => el.remove();
+}
+function flyOut(side, html){
+  const el = document.createElement("div"); el.className = "fly"; el.innerHTML = html;
+  document.body.appendChild(el);
+  const x = G.sx * innerWidth, y = G.sy * innerHeight, tx = side === "right" ? innerWidth + 80 : -80;
+  el.animate([{ left: x + "px", top: y + "px", transform: "scale(1)", opacity: 1 }, { left: tx + "px", top: y + "px", transform: "scale(.3)", opacity: 0 }], { duration: 420, easing: "ease-in" }).onfinish = () => el.remove();
+  const p = portal(side); p.classList.remove("hit"); void p.offsetWidth; p.classList.add("hit");
+}
+
+/* ======================= GESTURE ENGINE ======================= */
+const video = $("#cam"), canvas = $("#overlay"), ctx = canvas.getContext("2d");
+const cursorEl = $("#cursor"), holo = $("#holo");
+let recognizer = null, lastVT = -1;
+const G = {
+  state: "idle", sx: .5, sy: .5, fist: 0, palm: 0, victory: 0, down: 0, pinchF: 0, notFist: 0, lost: 0,
+  hoverEl: null, hoverPt: null, grabbed: null, cool: 0, pinchY: 0, pinchX: 0, pinchDX: 0,
+};
+const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const LABEL = { Closed_Fist:"✊ genggam", Open_Palm:"✋", Victory:"✌️ kembali", Thumb_Down:"👎", Thumb_Up:"👍", Pointing_Up:"☝️", ILoveYou:"🤟" };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+async function initRecognizer(){
+  const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = d => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task", delegate: d }, runningMode: "VIDEO", numHands: 1 });
+  try{ recognizer = await GestureRecognizer.createFromOptions(vision, opts("GPU")); }
+  catch(e){ console.warn("GPU gagal, guna CPU", e); recognizer = await GestureRecognizer.createFromOptions(vision, opts("CPU")); }
+}
+
+function loop(){
+  if(video.readyState >= 2 && video.currentTime !== lastVT){
+    lastVT = video.currentTime;
+    const now = performance.now();
+    const res = recognizer.recognizeForVideo(video, now);
+    process(res, now); draw(res);
+  }
+  requestAnimationFrame(loop);
+}
+
+function setHover(el){
+  if(G.hoverEl === el) return;
+  G.hoverEl?.classList.remove("hv");
+  G.hoverEl = el; el?.classList.add("hv");
+}
+function actionableAt(x, y){
+  const el = document.elementFromPoint(x, y);
+  return el ? el.closest("[data-act]") : null;
+}
+
+function process(res, now){
+  const hand = res.landmarks && res.landmarks[0];
+  if(!hand){
+    G.lost++; G.fist = G.palm = G.victory = G.down = G.pinchF = 0;
+    if(G.state === "grab" && G.lost > 8) release();
+    if(G.state === "pinch"){ G.state = "idle"; cursorEl.classList.remove("pinch"); }
+    if(G.lost > 15){ cursorEl.classList.remove("show"); setHover(null); }
+    $("#gestTxt").textContent = "";
+    return;
+  }
+  G.lost = 0;
+  const g = res.gestures?.[0]?.[0];
+  const name = g && g.score >= .55 ? g.categoryName : "None";
+
+  // kursor: titik tengah tapak tangan → skrin (dicermin, dengan margin supaya tak perlu capai tepi kamera)
+  const ids = [0,5,9,13,17];
+  const px = 1 - ids.reduce((a,i)=>a+hand[i].x,0)/5, py = ids.reduce((a,i)=>a+hand[i].y,0)/5;
+  const tx = clamp((px - .18) / .64), ty = clamp((py - .15) / .6);
+  G.sx += (tx - G.sx) * .38; G.sy += (ty - G.sy) * .38;
+  const X = G.sx * innerWidth, Y = G.sy * innerHeight;
+  cursorEl.classList.add("show");
+  cursorEl.style.transform = `translate(${X}px,${Y}px)`;
+
+  // cubit: hujung ibu jari (4) dekat hujung telunjuk (8), telunjuk tidak dilipat ke tapak
+  const palmLen = dist(hand[0], hand[9]) || 1e-3;
+  const pinchR = dist(hand[4], hand[8]) / palmLen;
+  const indexOut = dist(hand[8], hand[0]) / palmLen > 1.05;
+
+  G.fist   = name === "Closed_Fist" ? G.fist + 1 : 0;
+  G.palm   = name === "Open_Palm"   ? G.palm + 1 : 0;
+  G.victory= name === "Victory"     ? G.victory + 1 : 0;
+  G.down   = name === "Thumb_Down"  ? G.down + 1 : 0;
+  G.notFist= name === "Closed_Fist" ? 0 : G.notFist + 1;
+  $("#gestTxt").textContent = G.state === "pinch" ? "🤏 cubit" : (LABEL[name] || "");
+
+  if(G.state !== "grab" && G.fist === 0){ setHover(actionableAt(X, Y)); G.hoverPt = { X, Y }; }
+
+  if(G.state === "idle"){
+    if(now < G.cool) return;
+    if(G.fist >= 3){ tryGrab(); return; }
+    G.pinchF = (pinchR < .33 && indexOut && name !== "Closed_Fist") ? G.pinchF + 1 : 0;
+    if(G.pinchF >= 3){
+      G.state = "pinch"; G.pinchF = 0; G.pinchY = G.sy; G.pinchX = G.sx; G.pinchDX = 0;
+      cursorEl.classList.add("pinch");
+      if(G.hoverEl) act(G.hoverEl);
+      return;
+    }
+    if(G.victory >= 8){ G.victory = 0; G.cool = now + 900; back(); return; }
+    if(G.down >= 15 && S.activeCast){ G.down = 0; G.cool = now + 1500; stopCast(); }
+  }
+  else if(G.state === "pinch"){
+    // cubit + tarik = skrol (dalam viewer) atau tukar halaman (desktop)
+    const dy = G.sy - G.pinchY, dx = G.sx - G.pinchX; G.pinchY = G.sy; G.pinchX = G.sx;
+    if(S.viewer){ const b = $("#vBody"); b.scrollTop -= dy * innerHeight * 2.2; b.scrollLeft -= dx * innerWidth * 2.2; }
+    else { G.pinchDX += dx; if(Math.abs(G.pinchDX) > .2){ S.page += G.pinchDX < 0 ? 1 : -1; G.pinchDX = 0; renderDesk(true); } }
+    if(pinchR > .48 || name === "Closed_Fist"){ G.state = "idle"; cursorEl.classList.remove("pinch"); G.cool = now + 250; }
+  }
+  else if(G.state === "grab"){
+    holo.style.transform = `translate(${X}px,${Y}px)`;
+    const zone = G.sx < EDGE ? "left" : G.sx > 1 - EDGE ? "right" : null;
+    ["left","right"].forEach(s => portal(s).classList.toggle("armed", zone === s));
+    if(G.palm >= 2 || G.notFist >= 10) release();
+  }
+}
+
+function tryGrab(){
+  let grabbed = null;
+  const pt = G.hoverPt;
+  // dalam viewer → ambil fail yang sedang dibuka
+  if(S.viewer && pt){
+    const r = $("#viewer").getBoundingClientRect();
+    if(pt.X > r.left && pt.X < r.right && pt.Y > r.top && pt.Y < r.bottom && G.hoverEl?.id !== "vClose")
+      grabbed = { kind: "file", file: S.viewer.file, name: S.viewer.file.name, el: null };
+  }
+  if(!grabbed && G.hoverEl && G.hoverEl.dataset.act === "open"){
+    const it = S.items[+G.hoverEl.dataset.i];
+    if(it?.kind === "file") grabbed = { ...it, el: G.hoverEl };
+    else if(it?.kind === "screen"){
+      if(!S.screenStream){ $("#allowScreen").style.display = "block"; G.fist = -999; return; }
+      grabbed = { ...it, el: G.hoverEl };
+    }
+    else if(it?.kind === "folder") hint("Folder belum boleh dihantar: buka folder & ambil fail");
+  }
+  if(!grabbed){ G.fist = -999; return; }   // genggam di ruang kosong: abaikan sehingga tangan dibuka
+  G.state = "grab"; G.grabbed = grabbed;
+  setHover(null);
+  grabbed.el?.classList.add("held");
+  cursorEl.classList.add("grab");
+  const thumb = grabbed.el?.querySelector(".ico img");
+  holo.querySelector(".ico").innerHTML = thumb ? `<img src="${thumb.src}">` : iconFor(grabbed);
+  holo.querySelector(".lbl").textContent = grabbed.name;
+  holo.style.transform = `translate(${G.sx * innerWidth}px,${G.sy * innerHeight}px)`;
+  holo.classList.add("show");
+}
+
+async function release(){
+  const g = G.grabbed; if(!g) { G.state = "idle"; return; }
+  const side = G.sx < EDGE ? "left" : G.sx > 1 - EDGE ? "right" : null;
+  G.state = "idle"; G.grabbed = null; G.cool = performance.now() + 900;
+  ["left","right"].forEach(s => portal(s).classList.remove("armed"));
+  cursorEl.classList.remove("grab"); holo.classList.remove("show");
+  g.el?.classList.remove("held");
+  if(!side) return;                                  // dilepas di tengah = batal
+  const code = S.slotCodes[side];
+  if(!code || !liveConn(code)){ toast("Tiada PC online di " + sideName(side), "err"); return; }
+  flyOut(side, holo.querySelector(".ico").innerHTML);
+  if(g.kind === "screen") castTo(side);
+  else sendFile(side, await getFile(g));
+}
+
+function draw(res){
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const h = res.landmarks?.[0]; if(!h) return;
+  const W = canvas.width, H = canvas.height, col = G.state === "grab" ? "#ffb627" : "#18e0ff";
+  ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 10;
+  for(const [a,b] of HAND){ ctx.beginPath(); ctx.moveTo(h[a].x*W, h[a].y*H); ctx.lineTo(h[b].x*W, h[b].y*H); ctx.stroke(); }
+  ctx.fillStyle = "#fff"; for(const p of h){ ctx.beginPath(); ctx.arc(p.x*W, p.y*H, 3.5, 0, Math.PI*2); ctx.fill(); }
+}
+
+/* ======================= START ======================= */
+$("#inLeft").value = S.slotCodes.left; $("#inRight").value = S.slotCodes.right;
+$("#btnEnter").onclick = async () => {
+  const L = $("#inLeft").value.trim().toUpperCase(), R = $("#inRight").value.trim().toUpperCase();
+  if(L === myCode || R === myCode) return toast("Itu kod PC ini sendiri 🙂", "err");
+  setSlotCode("left", L); setSlotCode("right", R);
+  document.documentElement.requestFullscreen?.().catch(()=>{});
+  $("#splash").classList.add("hide");
+  renderPortals(); connectAll();
+  resetNav(); loadDir();
+  if(S.started) return;
+  S.started = true;
+  $("#status").textContent = "MEMUATKAN PENGESAN TANGAN…";
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+    video.srcObject = stream; await video.play();
+    await initRecognizer();
+    $("#status").textContent = "";
+    requestAnimationFrame(loop);
+  }catch(e){
+    console.error(e); S.started = false;
+    $("#status").textContent = "";
+    toast("Gagal buka kamera / model: " + (e.message || e.name), "err");
+  }
+};
+
+startPeer();
+restoreFolder();
+renderPortals();
+</script>
+</body>
+</html>
