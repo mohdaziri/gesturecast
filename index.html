@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GestureCast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#05080f; --panel:rgba(10,24,40,.72); --line:rgba(0,220,255,.28);
+    --cyan:#18e0ff; --cyan2:#7ff3ff; --amber:#ffb627; --red:#ff4d6d; --green:#3dffa8;
+    --txt:#cfefff; --dim:#6f92a8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Rajdhani","Segoe UI",sans-serif;font-size:16px}
+  body{background:
+      radial-gradient(ellipse at 50% 0%,rgba(24,224,255,.12),transparent 60%),
+      linear-gradient(rgba(24,224,255,.04) 1px,transparent 1px) 0 0/40px 40px,
+      linear-gradient(90deg,rgba(24,224,255,.04) 1px,transparent 1px) 0 0/40px 40px,
+      var(--bg);}
+  button{font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.5px;cursor:pointer;
+    color:var(--cyan2);background:rgba(24,224,255,.08);border:1px solid var(--line);border-radius:6px;padding:8px 14px;transition:.15s}
+  button:hover{background:rgba(24,224,255,.18);border-color:var(--cyan)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:var(--cyan);color:#001018;border-color:var(--cyan)}
+  button.danger{color:var(--red);border-color:rgba(255,77,109,.4);background:rgba(255,77,109,.08)}
+  input{font-family:"Orbitron",monospace;font-size:16px;letter-spacing:3px;text-transform:uppercase;width:100%;
+    background:rgba(0,0,0,.4);color:var(--cyan2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;outline:none}
+  input:focus{border-color:var(--cyan)}
+
+  header{display:flex;align-items:center;gap:18px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.35)}
+  .logo{font-family:"Orbitron";font-weight:700;font-size:22px;letter-spacing:4px;color:var(--cyan);text-shadow:0 0 12px rgba(24,224,255,.6)}
+  .logo span{color:var(--amber)}
+  .mycode{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .mycode .lbl{color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:2px}
+  .mycode .code{font-family:"Orbitron";font-size:22px;letter-spacing:5px;color:#fff;text-shadow:0 0 10px var(--cyan)}
+  .pill{font-size:13px;padding:4px 10px;border-radius:20px;border:1px solid var(--line);color:var(--dim)}
+  .pill.on{color:var(--green);border-color:rgba(61,255,168,.5)}
+  .pill.off{color:var(--red);border-color:rgba(255,77,109,.5)}
+
+  main{display:grid;grid-template-columns:240px 1fr 240px;gap:18px;padding:18px 22px;max-width:1400px;margin:0 auto}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;position:relative;backdrop-filter:blur(6px)}
+  .panel h3{margin:0 0 10px;font-family:"Orbitron";font-size:13px;letter-spacing:3px;color:var(--cyan);font-weight:500}
+
+  /* target panels */
+  .target{display:flex;flex-direction:column;gap:10px;transition:.2s}
+  .target .arrow{font-family:"Orbitron";font-size:44px;text-align:center;color:var(--dim);line-height:1;transition:.2s}
+  .target .status{font-size:14px;color:var(--dim);min-height:20px;text-align:center}
+  .target.connected .status{color:var(--green)}
+  .target.connected .arrow{color:var(--cyan)}
+  .target.armed{border-color:var(--amber);box-shadow:0 0 30px rgba(255,182,39,.45),inset 0 0 30px rgba(255,182,39,.15)}
+  .target.armed .arrow{color:var(--amber);transform:scale(1.2)}
+  .target.hit{animation:hit .7s ease}
+  @keyframes hit{0%{box-shadow:0 0 0 rgba(61,255,168,0)}30%{box-shadow:0 0 60px rgba(61,255,168,.9);border-color:var(--green)}100%{box-shadow:0 0 0 rgba(61,255,168,0)}}
+  .target .casting{display:none;font-size:13px;color:var(--amber);text-align:center;letter-spacing:1px}
+  .target.isCasting .casting{display:block}
+  .row{display:flex;gap:6px}
+
+  /* stage */
+  .stage{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .stage video{opacity:.55;filter:saturate(.4) contrast(1.1)}
+  .stage .scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(24,224,255,.05) 0 1px,transparent 1px 3px)}
+  .corner{position:absolute;width:26px;height:26px;border:2px solid var(--cyan);pointer-events:none}
+  .c1{top:10px;left:10px;border-right:0;border-bottom:0}.c2{top:10px;right:10px;border-left:0;border-bottom:0}
+  .c3{bottom:10px;left:10px;border-right:0;border-top:0}.c4{bottom:10px;right:10px;border-left:0;border-top:0}
+  .hudtxt{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-family:"Orbitron";font-size:14px;letter-spacing:3px;
+    color:var(--cyan);text-shadow:0 0 8px var(--cyan);white-space:nowrap}
+  .hudtxt.grab{color:var(--amber);text-shadow:0 0 8px var(--amber)}
+  .gest{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:14px;color:var(--dim);letter-spacing:1px}
+  .startbox{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:rgba(0,0,0,.6);text-align:center;padding:20px}
+  .startbox p{margin:0;color:var(--dim);max-width:380px}
+  .holo{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;pointer-events:none;display:none;
+    border:2px solid var(--amber);border-radius:12px;background:rgba(255,182,39,.12);box-shadow:0 0 30px rgba(255,182,39,.6);
+    display:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:40px;color:#fff;transition:left .05s,top .05s}
+  .holo small{font-size:12px;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--amber)}
+  .holo.show{display:flex;animation:pulse 1s infinite alternate}
+  @keyframes pulse{to{box-shadow:0 0 50px rgba(255,182,39,.9)}}
+  .holo.fly-left{display:flex;transition:left .45s ease-in,opacity .45s,transform .45s;left:-10%!important;opacity:0;transform:scale(.4)}
+  .holo.fly-right{display:flex;transition:left .45s ease-in,opacity .45s,transform .45s;left:110%!important;opacity:0;transform:scale(.4)}
+
+  /* bottom area */
+  .bottom{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs button.active{background:var(--cyan);color:#001018}
+  .drop{border:1.5px dashed var(--line);border-radius:8px;padding:18px;text-align:center;color:var(--dim);cursor:pointer;transition:.15s}
+  .drop.over{border-color:var(--amber);color:var(--amber);background:rgba(255,182,39,.06)}
+  .list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}
+  .list li{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.3);border:1px solid rgba(24,224,255,.12);border-radius:6px;padding:6px 10px;font-size:14px}
+  .list li .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .list li .s{color:var(--dim);font-size:12px}
+  .list a{color:var(--cyan)}
+  .bar{height:4px;background:rgba(24,224,255,.15);border-radius:2px;overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .1s}
+  .preview{width:100%;max-height:150px;object-fit:contain;background:#000;border-radius:6px;margin-top:10px;display:none}
+  .help{font-size:14px;color:var(--dim);line-height:1.5;margin:10px 0 0}
+  .help b{color:var(--txt)}
+  .hidden{display:none!important}
+
+  /* cast viewer (receiver) */
+  #castView{position:fixed;inset:0;background:#000;z-index:50;display:none;align-items:center;justify-content:center}
+  #castView.show{display:flex;animation:castIn .5s ease}
+  @keyframes castIn{from{opacity:0;transform:scale(.85);filter:brightness(3) hue-rotate(40deg)}to{opacity:1;transform:none}}
+  #castView video{width:100%;height:100%;object-fit:contain}
+  #castView .bar2{position:absolute;top:12px;right:12px;display:flex;gap:8px;opacity:.25;transition:.2s}
+  #castView:hover .bar2{opacity:1}
+  #castView .from{position:absolute;top:14px;left:16px;font-family:"Orbitron";font-size:13px;letter-spacing:2px;color:var(--cyan);opacity:.6}
+
+  #toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:60;align-items:center}
+  .toast{background:rgba(5,15,25,.95);border:1px solid var(--cyan);color:var(--txt);padding:10px 18px;border-radius:8px;font-size:15px;box-shadow:0 0 20px rgba(24,224,255,.3);animation:tin .2s}
+  .toast.err{border-color:var(--red)} .toast.ok{border-color:var(--green)}
+  @keyframes tin{from{opacity:0;transform:translateY(10px)}}
+  @media (max-width:900px){main{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">GESTURE<span>CAST</span></div>
+  <span id="peerStatus" class="pill">Menyambung…</span>
+  <div class="mycode">
+    <span class="lbl">Kod PC ini</span>
+    <span class="code" id="myCode">------</span>
+    <button id="copyCode" title="Salin kod">Salin</button>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT TARGET -->
+  <section class="panel target" id="slot-left">
+    <h3>◀ PC KIRI</h3>
+    <div class="arrow">◀</div>
+    <div class="status">Belum disambung</div>
+    <div class="casting">● SEDANG CAST KE SINI</div>
+    <div class="row"><input maxlength="6" placeholder="KOD" class="codeIn"><button class="connBtn">Sambung</button></div>
+    <button class="discBtn hidden danger">Putuskan</button>
+  </section>
+
+  <!-- STAGE -->
+  <section>
+    <div class="stage" id="stage">
+      <video id="cam" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="scan"></div>
+      <div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div>
+      <div class="hudtxt" id="hudTxt">SISTEM SEDIA</div>
+      <div class="gest" id="gestTxt"></div>
+      <div class="holo" id="holo"><div id="holoIcon">📄</div><small id="holoName"></small></div>
+      <div class="startbox" id="startBox">
+        <div class="logo" style="font-size:26px">GESTURE<span>CAST</span></div>
+        <p>Klik untuk hidupkan kamera. Model pengesan tangan (~8MB) dimuat turun kali pertama.</p>
+        <button class="primary" id="startBtn">▶ Mulakan Kamera</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT TARGET -->
+  <section class="panel target" id="slot-right">
+    <h3>PC KANAN ▶</h3>
+    <div class="arrow">▶</div>
+    <div class="status">Belum disambung</div>
+    <div class="casting">● SEDANG CAST KE SINI</div>
+    <div class="row"><input maxlength="6" placeholder="KOD" class="codeIn"><button class="connBtn">Sambung</button></div>
+    <button class="discBtn hidden danger">Putuskan</button>
+  </section>
+
+  <div class="bottom">
+    <!-- SEND -->
+    <section class="panel">
+      <div class="tabs">
+        <button id="tabFile" class="active">📁 Hantar Fail</button>
+        <button id="tabScreen">🖥️ Cast Skrin</button>
+        <button id="swapBtn" style="margin-left:auto" title="Tukar PC kiri ↔ kanan">⇄ Tukar Kiri/Kanan</button>
+      </div>
+
+      <div id="fileMode">
+        <div class="drop" id="drop">Seret fail ke sini atau <b>klik untuk pilih</b></div>
+        <input type="file" id="fileInput" multiple class="hidden">
+        <ul class="list" id="stagedList"></ul>
+        <p class="help">✊ <b>Genggam</b> → gerak tangan <b>kiri/kanan</b> → ✋ <b>buka tangan</b> untuk lontar fail.<br>Papan kekunci: <b>←</b> / <b>→</b></p>
+      </div>
+
+      <div id="screenMode" class="hidden">
+        <div class="row">
+          <button class="primary" id="pickScreen">Pilih Skrin</button>
+          <button class="danger" id="stopCastBtn" disabled>Henti Cast</button>
+          <button id="releaseScreen" disabled>Lepaskan Skrin</button>
+        </div>
+        <video id="screenPreview" class="preview" muted playsinline autoplay></video>
+        <p class="help">Klik <b>Pilih Skrin</b> sekali (browser wajibkan klik). Kemudian ✊ genggam → kiri/kanan → ✋ lepas untuk cast.<br>👎 <b>Ibu jari ke bawah</b> (tahan ~1 saat) untuk henti cast. Papan kekunci: <b>←</b> / <b>→</b> / <b>Esc</b></p>
+      </div>
+    </section>
+
+    <!-- RECEIVE -->
+    <section class="panel">
+      <h3>FAIL DITERIMA</h3>
+      <div class="row">
+        <button id="pickFolder">📂 Pilih Folder Simpan</button>
+        <span id="folderName" class="help" style="margin:0;align-self:center">Tiada folder: fail dimuat turun ke Downloads</span>
+      </div>
+      <ul class="list" id="recvList"></ul>
+    </section>
+  </div>
+</main>
+
+<!-- receiver cast viewer -->
+<div id="castView">
+  <div class="from" id="castFrom"></div>
+  <video id="castVideo" playsinline autoplay muted></video>
+  <div class="bar2">
+    <button id="unmuteBtn">🔇 Bunyi</button>
+    <button id="fsBtn">⛶ Skrin Penuh</button>
+    <button class="danger" id="closeCast">✕ Tutup</button>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script type="module">
+import { GestureRecognizer, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+/* ================= CONFIG ================= */
+const PREFIX = "gcast-v1-";            // awalan ID PeerJS (elak bertembung dengan app lain)
+const CHUNK = 64 * 1024;               // saiz cebisan fail
+const MOVE_THRESHOLD = 0.12;           // jarak gerak tangan (0–1 lebar kamera) untuk pilih arah
+const MIN_SCORE = 0.55;
+
+/* ================= HELPERS ================= */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmtSize = b => b < 1024 ? b + " B" : b < 1048576 ? (b/1024).toFixed(1) + " KB" : b < 1073741824 ? (b/1048576).toFixed(1) + " MB" : (b/1073741824).toFixed(2) + " GB";
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+function genCode(){ const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s=""; for(let i=0;i<6;i++) s += c[Math.floor(Math.random()*c.length)]; return s; }
+function toast(msg, kind=""){ const t=document.createElement("div"); t.className="toast "+kind; t.textContent=msg; $("#toasts").appendChild(t); setTimeout(()=>t.remove(), 3200); }
+let lastHint = 0;
+function hint(msg){ const n=Date.now(); if(n-lastHint>2500){ lastHint=n; toast(msg); } }
+
+/* ================= STATE ================= */
+const S = {
+  mode: "file",
+  files: [],
+  screenStream: null,
+  activeCast: null,            // { slot, code, call }
+  slots: { left: null, right: null },   // { code, conn }
+  extra: [],                   // sambungan masuk bila kedua-dua slot penuh
+  dirHandle: null,
+  incomingCall: null,
+};
+const incoming = {};           // fail sedang diterima
+
+/* ================= PEER (sambungan) ================= */
+let myCode = localStorage.getItem("gc_code") || genCode();
+localStorage.setItem("gc_code", myCode);
+$("#myCode").textContent = myCode;
+let peer, idRetries = 0;
+
+function setPeerStatus(txt, cls){ const p=$("#peerStatus"); p.textContent=txt; p.className="pill "+(cls||""); }
+
+function startPeer(){
+  peer = new Peer(PREFIX + myCode, { debug: 1 });
+  peer.on("open", () => { idRetries = 0; setPeerStatus("Online", "on"); });
+  peer.on("connection", handleIncomingConn);
+  peer.on("call", handleIncomingCall);
+  peer.on("disconnected", () => { setPeerStatus("Terputus, cuba semula…", "off"); if(!peer.destroyed) setTimeout(()=>{ try{ peer.reconnect(); }catch{} }, 1500); });
+  peer.on("error", err => {
+    console.warn("Peer error", err.type, err);
+    if(err.type === "unavailable-id"){
+      // ID masih diguna (cth: tab lama baru ditutup). Cuba lagi beberapa kali sebelum tukar kod.
+      peer.destroy();
+      if(++idRetries <= 3){ setPeerStatus("Menunggu ID…", ""); setTimeout(startPeer, 3000); }
+      else { myCode = genCode(); localStorage.setItem("gc_code", myCode); $("#myCode").textContent = myCode; idRetries = 0; startPeer(); toast("Kod PC ditukar ke " + myCode); }
+    } else if(err.type === "peer-unavailable"){
+      toast("PC dengan kod itu tidak dijumpai / offline", "err");
+      document.querySelectorAll(".connBtn").forEach(b => b.disabled = false);
+    } else if(err.type === "network" || err.type === "server-error" || err.type === "socket-error"){
+      setPeerStatus("Ralat rangkaian", "off");
+    } else {
+      toast("Ralat: " + err.type, "err");
+    }
+  });
+}
+
+function slotEl(slot){ return $("#slot-" + slot); }
+
+function setupConn(conn, code, slot){
+  conn.on("open", () => {
+    if(slot){
+      if(S.slots[slot] && S.slots[slot].conn !== conn) try{ S.slots[slot].conn.close(); }catch{}
+      S.slots[slot] = { code, conn };
+    } else S.extra.push({ code, conn });
+    toast("Bersambung dengan " + code, "ok");
+    renderSlots();
+  });
+  conn.on("data", d => onData(d, code));
+  conn.on("close", () => {
+    for(const s of ["left","right"]) if(S.slots[s] && S.slots[s].conn === conn){
+      S.slots[s] = null;
+      if(S.activeCast && S.activeCast.slot === s) stopCast(true);
+      toast(code + " terputus");
+    }
+    S.extra = S.extra.filter(e => e.conn !== conn);
+    renderSlots();
+  });
+  conn.on("error", e => console.warn("conn error", e));
+}
+
+function connectSlot(slot, raw){
+  const code = raw.trim().toUpperCase();
+  if(code.length !== 6) return toast("Kod mesti 6 aksara", "err");
+  if(code === myCode) return toast("Itu kod PC ini sendiri 🙂", "err");
+  if(!peer || !peer.open) return toast("Belum online, tunggu sebentar", "err");
+  slotEl(slot).querySelector(".connBtn").disabled = true;
+  slotEl(slot).querySelector(".status").textContent = "Menyambung…";
+  const conn = peer.connect(PREFIX + code, { reliable: true, metadata: { code: myCode } });
+  setupConn(conn, code, slot);
+  setTimeout(() => { slotEl(slot).querySelector(".connBtn").disabled = false; if(!S.slots[slot]) renderSlots(); }, 8000);
+}
+
+function handleIncomingConn(conn){
+  const code = (conn.metadata && conn.metadata.code) || conn.peer.replace(PREFIX, "");
+  let slot = ["left","right"].find(s => S.slots[s] && S.slots[s].code === code)
+          || ["left","right"].find(s => !S.slots[s]) || null;
+  setupConn(conn, code, slot);
+}
+
+function connByCode(code){
+  for(const s of ["left","right"]) if(S.slots[s] && S.slots[s].code === code) return S.slots[s].conn;
+  const e = S.extra.find(x => x.code === code); return e ? e.conn : null;
+}
+
+function renderSlots(){
+  for(const s of ["left","right"]){
+    const el = slotEl(s), t = S.slots[s];
+    el.classList.toggle("connected", !!t);
+    el.classList.toggle("isCasting", !!(S.activeCast && S.activeCast.slot === s));
+    el.querySelector(".status").textContent = t ? "● " + t.code : "Belum disambung";
+    el.querySelector(".row").classList.toggle("hidden", !!t);
+    el.querySelector(".discBtn").classList.toggle("hidden", !t);
+    el.querySelector(".connBtn").disabled = false;
+  }
+  $("#stopCastBtn").disabled = !S.activeCast;
+}
+
+for(const s of ["left","right"]){
+  const el = slotEl(s);
+  el.querySelector(".connBtn").onclick = () => connectSlot(s, el.querySelector(".codeIn").value);
+  el.querySelector(".codeIn").addEventListener("keydown", e => { if(e.key === "Enter") connectSlot(s, e.target.value); });
+  el.querySelector(".discBtn").onclick = () => { if(S.slots[s]) S.slots[s].conn.close(); S.slots[s] = null; renderSlots(); };
+}
+$("#swapBtn").onclick = () => {
+  [S.slots.left, S.slots.right] = [S.slots.right, S.slots.left];
+  if(S.activeCast) S.activeCast.slot = S.activeCast.slot === "left" ? "right" : "left";
+  renderSlots();
+};
+$("#copyCode").onclick = () => { navigator.clipboard?.writeText(myCode); toast("Kod disalin: " + myCode); };
+
+/* ================= FILE TRANSFER ================= */
+function renderStaged(){
+  const ul = $("#stagedList"); ul.innerHTML = "";
+  S.files.forEach((f, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>📄</span><span class="n"></span><span class="s">${fmtSize(f.size)}</span><button style="padding:2px 8px">✕</button>`;
+    li.querySelector(".n").textContent = f.name;
+    li.querySelector("button").onclick = () => { S.files.splice(i, 1); renderStaged(); };
+    ul.appendChild(li);
+  });
+}
+function addFiles(list){ for(const f of list) S.files.push(f); renderStaged(); if(list.length) toast(`${list.length} fail sedia. Genggam & lontar!`); }
+const drop = $("#drop");
+drop.onclick = () => $("#fileInput").click();
+$("#fileInput").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+// benarkan drop fail di mana-mana dalam halaman
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => { e.preventDefault(); if(e.dataTransfer?.files?.length && S.mode === "file") addFiles(e.dataTransfer.files); });
+
+async function waitBuffer(conn){
+  while((conn.dataChannel && conn.dataChannel.bufferedAmount > 4 * 1024 * 1024) || (conn.bufferSize || 0) > 64){
+    await sleep(15);
+  }
+}
+
+async function sendFile(conn, file, li){
+  const id = uid(); const bar = li.querySelector(".bar i");
+  conn.send({ type: "file-start", id, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+  let off = 0;
+  while(off < file.size){
+    const buf = await file.slice(off, off + CHUNK).arrayBuffer();
+    await waitBuffer(conn);
+    conn.send({ type: "chunk", id, data: buf });
+    off += buf.byteLength;
+    bar.style.width = (off / file.size * 100).toFixed(1) + "%";
+  }
+  conn.send({ type: "file-end", id });
+}
+
+async function sendFilesTo(slot){
+  const t = S.slots[slot];
+  if(!t) return toast("Tiada PC di " + (slot === "left" ? "kiri" : "kanan"), "err");
+  const files = S.files.splice(0); renderStaged();
+  for(const f of files){
+    const li = document.createElement("li");
+    li.innerHTML = `<span>⬆️</span><div class="n"><div class="nm"></div><div class="bar"><i></i></div></div><span class="s">→ ${t.code}</span>`;
+    li.querySelector(".nm").textContent = f.name;
+    $("#stagedList").appendChild(li);
+    try{ await sendFile(t.conn, f, li); li.firstChild.textContent = "✅"; }
+    catch(e){ console.error(e); li.firstChild.textContent = "❌"; toast("Gagal hantar " + f.name, "err"); }
+  }
+  toast(`${files.length} fail dihantar ke ${t.code}`, "ok");
+  setTimeout(renderStaged, 2500);
+}
+
+function onData(d, fromCode){
+  if(!d || typeof d !== "object") return;
+  switch(d.type){
+    case "file-start": {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>⬇️</span><div class="n"><div class="nm"></div><div class="bar"><i></i></div></div><span class="s">${fmtSize(d.size)} · ${fromCode}</span>`;
+      li.querySelector(".nm").textContent = d.name;
+      $("#recvList").prepend(li);
+      incoming[d.id] = { meta: d, chunks: [], got: 0, li };
+      break;
+    }
+    case "chunk": {
+      const f = incoming[d.id]; if(!f) return;
+      f.chunks.push(d.data); f.got += d.data.byteLength;
+      f.li.querySelector(".bar i").style.width = (f.got / f.meta.size * 100).toFixed(1) + "%";
+      break;
+    }
+    case "file-end": {
+      const f = incoming[d.id]; if(!f) return;
+      delete incoming[d.id];
+      finalizeFile(f, fromCode);
+      break;
+    }
+    case "cast-stop": hideCast(); break;
+  }
+}
+
+async function finalizeFile(f, fromCode){
+  const blob = new Blob(f.chunks, { type: f.meta.mime });
+  const url = URL.createObjectURL(blob);
+  f.li.firstChild.textContent = "✅";
+  const a = document.createElement("a"); a.href = url; a.download = f.meta.name; a.textContent = "Buka"; a.style.marginLeft = "6px";
+  f.li.appendChild(a);
+  let saved = false;
+  if(S.dirHandle){
+    try{
+      const fh = await S.dirHandle.getFileHandle(f.meta.name, { create: true });
+      const w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true;
+    }catch(e){ console.warn("Gagal simpan ke folder", e); }
+  }
+  if(!saved) a.click();   // auto muat turun ke Downloads
+  toast(`📥 ${f.meta.name} diterima dari ${fromCode}`, "ok");
+}
+
+$("#pickFolder").onclick = async () => {
+  if(!window.showDirectoryPicker) return toast("Browser ini tak sokong. Guna Chrome/Edge.", "err");
+  try{ S.dirHandle = await window.showDirectoryPicker({ mode: "readwrite" }); $("#folderName").textContent = "Simpan ke: " + S.dirHandle.name; }
+  catch{}
+};
+
+/* ================= SCREEN CAST ================= */
+$("#pickScreen").onclick = async () => {
+  try{
+    if(S.screenStream) S.screenStream.getTracks().forEach(t => t.stop());
+    S.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+    const pv = $("#screenPreview"); pv.srcObject = S.screenStream; pv.style.display = "block";
+    $("#releaseScreen").disabled = false;
+    S.screenStream.getVideoTracks()[0].onended = releaseScreen;
+    toast("Skrin sedia. Genggam & lontar ke PC sasaran!", "ok");
+    // jika sedang cast, tukar stream baru ke sasaran yang sama
+    if(S.activeCast){ const slot = S.activeCast.slot; stopCast(true); castTo(slot); }
+  }catch(e){ console.warn(e); }
+};
+function releaseScreen(){
+  stopCast();
+  if(S.screenStream) S.screenStream.getTracks().forEach(t => t.stop());
+  S.screenStream = null; $("#screenPreview").style.display = "none"; $("#releaseScreen").disabled = true;
+}
+$("#releaseScreen").onclick = releaseScreen;
+$("#stopCastBtn").onclick = () => stopCast();
+
+function castTo(slot){
+  if(!S.screenStream){ toast('Klik "Pilih Skrin" dulu', "err"); return false; }
+  const t = S.slots[slot];
+  if(!t){ toast("Tiada PC di " + (slot === "left" ? "kiri" : "kanan"), "err"); return false; }
+  if(S.activeCast){ if(S.activeCast.code === t.code) return true; stopCast(true); }
+  const call = peer.call(PREFIX + t.code, S.screenStream, { metadata: { code: myCode } });
+  S.activeCast = { slot, code: t.code, call };
+  call.on("close", () => { if(S.activeCast && S.activeCast.call === call){ S.activeCast = null; renderSlots(); } });
+  call.on("error", e => { console.warn(e); toast("Cast gagal", "err"); });
+  toast("🖥️ Cast ke " + t.code, "ok");
+  renderSlots();
+  return true;
+}
+function stopCast(silent){
+  if(!S.activeCast) return;
+  const { call, code } = S.activeCast;
+  try{ connByCode(code)?.send({ type: "cast-stop" }); }catch{}
+  try{ call.close(); }catch{}
+  S.activeCast = null; renderSlots();
+  if(!silent) toast("Cast dihentikan");
+}
+
+// --- penerima ---
+function handleIncomingCall(call){
+  if(S.incomingCall) try{ S.incomingCall.close(); }catch{}
+  S.incomingCall = call;
+  call.answer();
+  call.on("stream", stream => showCast(stream, (call.metadata && call.metadata.code) || "?"));
+  call.on("close", () => { if(S.incomingCall === call) hideCast(); });
+}
+function showCast(stream, from){
+  const v = $("#castVideo"); v.srcObject = stream; v.muted = true; v.play().catch(()=>{});
+  $("#castFrom").textContent = "CAST DARI " + from;
+  $("#unmuteBtn").textContent = "🔇 Bunyi";
+  $("#castView").classList.add("show");
+}
+function hideCast(){
+  $("#castView").classList.remove("show");
+  $("#castVideo").srcObject = null;
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  if(S.incomingCall){ try{ S.incomingCall.close(); }catch{} S.incomingCall = null; }
+}
+$("#closeCast").onclick = hideCast;
+$("#fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("#castView").requestFullscreen();
+$("#unmuteBtn").onclick = () => { const v=$("#castVideo"); v.muted = !v.muted; $("#unmuteBtn").textContent = v.muted ? "🔇 Bunyi" : "🔊 Bunyi"; };
+
+/* ================= MODE TABS ================= */
+function setMode(m){
+  S.mode = m;
+  $("#tabFile").classList.toggle("active", m === "file");
+  $("#tabScreen").classList.toggle("active", m === "screen");
+  $("#fileMode").classList.toggle("hidden", m !== "file");
+  $("#screenMode").classList.toggle("hidden", m !== "screen");
+}
+$("#tabFile").onclick = () => setMode("file");
+$("#tabScreen").onclick = () => setMode("screen");
+
+/* ================= ACTIONS ================= */
+function canGrab(){
+  if(S.mode === "file"){ if(!S.files.length){ hint("Pilih fail dulu untuk dilontar"); return false; } return true; }
+  if(!S.screenStream){ hint('Klik "Pilih Skrin" dulu'); return false; } return true;
+}
+function doAction(slot){
+  if(!S.slots[slot]){ toast("Tiada PC di " + (slot === "left" ? "kiri" : "kanan"), "err"); return false; }
+  const el = slotEl(slot); el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit");
+  if(S.mode === "file"){ if(!S.files.length){ toast("Tiada fail dipilih", "err"); return false; } sendFilesTo(slot); return true; }
+  return castTo(slot);
+}
+
+// papan kekunci (fallback / ujian tanpa kamera)
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT") return;
+  if(e.key === "ArrowLeft") doAction("left");
+  if(e.key === "ArrowRight") doAction("right");
+  if(e.key === "Escape") { if($("#castView").classList.contains("show")) hideCast(); else stopCast(); }
+});
+
+/* ================= GESTURE ENGINE ================= */
+const video = $("#cam"), canvas = $("#overlay"), ctx = canvas.getContext("2d");
+const holo = $("#holo");
+let recognizer = null, lastVideoTime = -1;
+const G = { state: "idle", fist: 0, palm: 0, down: 0, lost: 0, x: .5, y: .5, startX: .5, dir: null, cooldown: 0 };
+const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const LABEL = { Closed_Fist: "✊ GENGGAM", Open_Palm: "✋ TAPAK TANGAN", Thumb_Down: "👎 IBU JARI BAWAH", Thumb_Up: "👍", Victory: "✌️", Pointing_Up: "☝️", ILoveYou: "🤟", None: "" };
+
+async function initRecognizer(){
+  const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = d => ({
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task", delegate: d },
+    runningMode: "VIDEO", numHands: 1,
+  });
+  try{ recognizer = await GestureRecognizer.createFromOptions(vision, opts("GPU")); }
+  catch(e){ console.warn("GPU gagal, guna CPU", e); recognizer = await GestureRecognizer.createFromOptions(vision, opts("CPU")); }
+}
+
+$("#startBtn").onclick = async () => {
+  const btn = $("#startBtn"); btn.disabled = true; btn.textContent = "Memuatkan…";
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+    video.srcObject = stream; await video.play();
+    await initRecognizer();
+    $("#startBox").classList.add("hidden");
+    requestAnimationFrame(loop);
+  }catch(e){
+    console.error(e); btn.disabled = false; btn.textContent = "▶ Cuba Lagi";
+    toast("Gagal buka kamera / model: " + (e.message || e.name), "err");
+  }
+};
+
+function loop(){
+  if(video.readyState >= 2 && video.currentTime !== lastVideoTime){
+    lastVideoTime = video.currentTime;
+    const now = performance.now();
+    const res = recognizer.recognizeForVideo(video, now);
+    process(res, now);
+    draw(res);
+  }
+  requestAnimationFrame(loop);
+}
+
+function process(res, now){
+  const hand = res.landmarks && res.landmarks[0];
+  if(!hand){
+    G.lost++; G.fist = G.palm = G.down = 0;
+    // tangan hilang semasa genggam = dianggap "lontar" (gerak laju kadang keluar frame)
+    if(G.state === "grab" && G.lost > 6) release(now);
+    $("#gestTxt").textContent = "";
+    updateHUD(); return;
+  }
+  G.lost = 0;
+  const g = res.gestures && res.gestures[0] && res.gestures[0][0];
+  const name = g && g.score >= MIN_SCORE ? g.categoryName : "None";
+  $("#gestTxt").textContent = LABEL[name] || "";
+
+  // titik tengah tapak tangan, dicerminkan supaya kiri = kiri pengguna
+  const ids = [0,5,9,13,17];
+  const cx = 1 - ids.reduce((a,i)=>a+hand[i].x,0)/ids.length;
+  const cy = ids.reduce((a,i)=>a+hand[i].y,0)/ids.length;
+  G.x = G.x * .55 + cx * .45; G.y = G.y * .55 + cy * .45;
+
+  if(name === "Closed_Fist"){ G.fist++; G.palm = 0; }
+  else if(name === "Open_Palm"){ G.palm++; G.fist = 0; }
+  else { G.fist = 0; G.palm = 0; }
+  G.down = name === "Thumb_Down" ? G.down + 1 : 0;
+
+  if(now < G.cooldown){ updateHUD(); return; }
+
+  if(G.state === "idle"){
+    if(G.fist >= 3 && canGrab()){ G.state = "grab"; G.startX = G.x; G.dir = null; }
+    if(G.down >= 15 && S.activeCast){ stopCast(); G.down = 0; G.cooldown = now + 1500; }
+  } else if(G.state === "grab"){
+    const dx = G.x - G.startX;
+    G.dir = dx < -MOVE_THRESHOLD ? "left" : dx > MOVE_THRESHOLD ? "right" : null;
+    if(G.palm >= 2) release(now);
+  }
+  updateHUD();
+}
+
+function release(now){
+  const dir = G.dir;
+  G.state = "idle"; G.dir = null; G.cooldown = now + 1200;
+  if(dir && S.slots[dir]){
+    const ok = doAction(dir);
+    if(ok){
+      holo.classList.remove("show"); holo.classList.add("fly-" + dir);
+      setTimeout(() => holo.classList.remove("fly-left","fly-right"), 500);
+      return;
+    }
+  } else if(dir){
+    toast("Tiada PC di " + (dir === "left" ? "kiri" : "kanan"), "err");
+  }
+  updateHUD();
+}
+
+function updateHUD(){
+  const hud = $("#hudTxt");
+  ["left","right"].forEach(s => slotEl(s).classList.toggle("armed", G.state === "grab" && G.dir === s));
+  if(G.state === "grab"){
+    hud.className = "hudtxt grab";
+    hud.textContent = G.dir ? (G.dir === "left" ? "◀ LEPAS UNTUK HANTAR KIRI" : "LEPAS UNTUK HANTAR KANAN ▶") : "DIGENGGAM: GERAK KIRI / KANAN";
+    if(!holo.classList.contains("fly-left") && !holo.classList.contains("fly-right")){
+      holo.classList.add("show");
+      holo.style.left = (G.x * 100) + "%"; holo.style.top = (G.y * 100) + "%";
+      if(S.mode === "file"){ $("#holoIcon").textContent = S.files.length > 1 ? "🗂️" : "📄"; $("#holoName").textContent = S.files.length > 1 ? S.files.length + " fail" : (S.files[0]?.name || ""); }
+      else { $("#holoIcon").textContent = "🖥️"; $("#holoName").textContent = "Skrin"; }
+    }
+  } else {
+    holo.classList.remove("show");
+    hud.className = "hudtxt";
+    hud.textContent = S.activeCast ? "● CAST KE " + S.activeCast.code + "  ·  👎 UNTUK HENTI" : "SISTEM SEDIA: ✊ GENGGAM UNTUK MULA";
+  }
+}
+
+function draw(res){
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const hand = res.landmarks && res.landmarks[0]; if(!hand) return;
+  const W = canvas.width, H = canvas.height;
+  const col = G.state === "grab" ? "#ffb627" : "#18e0ff";
+  ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 12;
+  for(const [a,b] of HAND){ ctx.beginPath(); ctx.moveTo(hand[a].x*W, hand[a].y*H); ctx.lineTo(hand[b].x*W, hand[b].y*H); ctx.stroke(); }
+  ctx.fillStyle = "#fff";
+  for(const p of hand){ ctx.beginPath(); ctx.arc(p.x*W, p.y*H, 4, 0, Math.PI*2); ctx.fill(); }
+  // reticle di tapak tangan
+  const px = (1 - G.x) * W, py = G.y * H;
+  ctx.beginPath(); ctx.arc(px, py, 28, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py, 40, -Math.PI/4, Math.PI/4); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py, 40, Math.PI*3/4, Math.PI*5/4); ctx.stroke();
+}
+
+/* ================= BOOT ================= */
+startPeer();
+renderSlots();
+updateHUD();
+</script>
+</body>
+</html>
